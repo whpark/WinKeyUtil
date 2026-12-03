@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "KeyHook.h"
+#include "IMEStatus.h"
 
 #include <imm.h>
 #pragma comment(lib, "imm32.lib")
@@ -70,11 +71,14 @@ namespace keyhook {
 				bKeyDown = true;
 				bModified = IsDown(VK_SHIFT) or IsDown(VK_CONTROL) or IsDown(VK_MENU) or IsDown(VK_LWIN) or IsDown(VK_RWIN);
 				if (auto hWnd = GetForegroundWindow()) {
-					auto hIME = ImmGetDefaultIMEWnd(hWnd);
-					if (::SendMessage(hIME, WM_IME_CONTROL, 0x0005, 0) != 0
-						and (::SendMessage(hIME, WM_IME_CONTROL, 0x0001, 0) & IME_CMODE_HANGUL))
-						bKorean = true;
+					//auto hIME = ImmGetDefaultIMEWnd(hWnd);
+					//if (::SendMessage(hIME, WM_IME_CONTROL, 0x0005, 0) != 0
+					//	bKorean = true;
+					DWORD pid{};
+					DWORD tid = GetWindowThreadProcessId(hWnd, &pid);
+					bKorean = IsIME_NativeMode(tid, hWnd);
 				}
+
 				break;
 			}
 

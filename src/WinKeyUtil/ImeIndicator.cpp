@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "ImeIndicator.h"
+#include "IMEStatus.h"
 
 #include <imm.h>
 #pragma comment(lib, "imm32.lib")
@@ -383,25 +384,7 @@ namespace {
 			}
 		}
 
-		// Korean keyboard layout + native (Hangul) conversion mode
-		auto langID = LOWORD((UINT_PTR)GetKeyboardLayout(tid));
-		if (PRIMARYLANGID(langID) == LANG_KOREAN) {
-			HWND hwndIME = ImmGetDefaultIMEWnd(hwndFocus);
-			DWORD_PTR mode{}, open{};
-			LRESULT ok{}, okOpen{};
-			if (hwndIME) {
-				constexpr WPARAM IMC_GETCONVERSIONMODE = 0x0001;
-				constexpr WPARAM IMC_GETOPENSTATUS = 0x0005;
-				ok = SendMessageTimeoutW(hwndIME, WM_IME_CONTROL, IMC_GETCONVERSIONMODE, 0, SMTO_ABORTIFHUNG, 50, &mode);
-				okOpen = SendMessageTimeoutW(hwndIME, WM_IME_CONTROL, IMC_GETOPENSTATUS, 0, SMTO_ABORTIFHUNG, 50, &open);	// diagnostics only
-				if (ok)
-					state.bKorean = (mode & IME_CMODE_NATIVE) != 0;
-			}
-			Trace(L"  IME lang={:#06x} imeWnd={} conv(ok={})={:#x} open(ok={})={} -> {}", langID, WndStr(hwndIME),
-				ok != 0, (unsigned)mode, okOpen != 0, (unsigned)open, state.bKorean ? L"Korean" : L"English");
-		}
-		else
-			Trace(L"  IME lang={:#06x} (not Korean)", langID);
+		state.bKorean = IsIME_NativeMode(tid, hwndFocus);
 		return state;
 	}
 
@@ -537,3 +520,4 @@ void xImeIndicator::paintEvent(QPaintEvent*) {
 	painter.setPen(Qt::white);
 	painter.drawText(rect(), Qt::AlignCenter, *m_bKorean ? QStringLiteral(u"ㅎ") : QStringLiteral(u"A"));
 }
+

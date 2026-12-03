@@ -46,3 +46,4 @@ protected:
 	void OnCaretState(std::optional<sCaretState> const& state);
 	void paintEvent(QPaintEvent* event) override;
 };
+

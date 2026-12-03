@@ -133,7 +133,9 @@ xcopy /y /q /i "$(ProjectDir)..\..\licenses\*.txt" "$(OutDir)licenses\"</Command
     </QtMoc>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="IMEStatus.cpp" />
     <ClCompile Include="WOL.cpp" />
+    <ClInclude Include="IMEStatus.h" />
     <ClInclude Include="WOL.h" />
     <QtRcc Include="WndMain.qrc" />
     <QtUic Include="WndMain.ui" />

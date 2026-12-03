@@ -5,6 +5,7 @@
 int main(int argc, char* argv[]) {
 	QApplication app(argc, argv);
 	app.setQuitOnLastWindowClosed(false);	// lives in the system tray
+	app.setStyle("fusion");
 
 	xWndMain window;
 #ifdef _DEBUG
