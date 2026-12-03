@@ -26,7 +26,8 @@ protected:
 	xReceiver m_receiver;
 	xNotifyBox m_box;
 	xImeIndicator m_ime;
-	QColor m_colorIme{0, 0, 128};
+	QColor m_colorIme{0, 0, 128};	// 'ㅎ' background
+	QColor m_colorImeEnglish{96, 96, 96};	// 'A' background
 	QTimer m_timerGenerator;
 	bool m_bQuit{};
 	xTaskQueue m_worker;    // receiver network I/O. last member : joined first

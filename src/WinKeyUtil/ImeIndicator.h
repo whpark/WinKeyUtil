@@ -14,7 +14,7 @@ public:
 	explicit xImeIndicator(QWidget* parent = nullptr);
 
 	void SetEnabled(bool bOn);
-	void SetBackground(QColor const& color);
+	void SetBackground(QColor const& korean, QColor const& english);
 	void SetOpacity(double opacity);	// 0.0 ~ 1.0
 	void SetOffset(QPoint const& offset);	// relative to caret (bottom-left), physical pixels
 	void SetInterval(int ms);	// 10 ~ 10000
@@ -31,7 +31,8 @@ public:
 
 protected:
 	QTimer m_timer;
-	QColor m_background{0, 0, 128};
+	QColor m_backgroundKorean{0, 0, 128};
+	QColor m_backgroundEnglish{96, 96, 96};
 	QPoint m_offset{0, 2};
 	bool m_bShowEnglish{true};
 	int m_size{20};

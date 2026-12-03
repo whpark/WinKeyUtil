@@ -226,7 +226,17 @@
          </property>
         </widget>
        </item>
-       <item row="1" column="0" colspan="4">
+       <item row="1" column="2">
+        <widget class="QLabel" name="lblImeColorEnglish">
+         <property name="text">
+          <string>Background (A)</string>
+         </property>
+        </widget>
+       </item>
+       <item row="1" column="3">
+        <widget class="QPushButton" name="btnImeColorEnglish"/>
+       </item>
+       <item row="1" column="0" colspan="2">
         <widget class="QCheckBox" name="chkImeShowEnglish">
          <property name="text">
           <string>Show also in English mode (A)</string>
@@ -285,7 +295,7 @@
        <item row="0" column="2">
         <widget class="QLabel" name="lblImeColor">
          <property name="text">
-          <string>Background</string>
+          <string>Background (ㅎ)</string>
          </property>
         </widget>
        </item>
@@ -456,6 +466,7 @@
   <tabstop>chkImeIndicator</tabstop>
   <tabstop>btnImeColor</tabstop>
   <tabstop>chkImeShowEnglish</tabstop>
+  <tabstop>btnImeColorEnglish</tabstop>
   <tabstop>chkImeHideTyping</tabstop>
   <tabstop>spinImeHideTyping</tabstop>
   <tabstop>spinImeSize</tabstop>

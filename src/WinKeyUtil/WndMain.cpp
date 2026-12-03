@@ -64,13 +64,15 @@ xWndMain::xWndMain(QWidget* parent) : QMainWindow(parent) {
 	connect(ui.spinImeSize, &QSpinBox::valueChanged, this, applyIme);
 	connect(ui.chkImeHideTyping, &QCheckBox::toggled, this, applyIme);
 	connect(ui.spinImeHideTyping, &QSpinBox::valueChanged, this, applyIme);
-	connect(ui.btnImeColor, &QPushButton::clicked, this, [this, applyIme] {
-		auto color = QColorDialog::getColor(m_colorIme, this, "IME Indicator Background");
-		if (!color.isValid())
+	auto pickImeColor = [this, applyIme](QColor& color, QString const& title) {
+		auto c = QColorDialog::getColor(color, this, title);
+		if (!c.isValid())
 			return;
-		m_colorIme = color;
+		color = c;
 		applyIme();
-	});
+	};
+	connect(ui.btnImeColor, &QPushButton::clicked, this, [this, pickImeColor] { pickImeColor(m_colorIme, "IME Indicator Background (Korean)"); });
+	connect(ui.btnImeColorEnglish, &QPushButton::clicked, this, [this, pickImeColor] { pickImeColor(m_colorImeEnglish, "IME Indicator Background (English)"); });
 	ApplyImeIndicator();
 
 	connect(ui.btnAbout, &QPushButton::clicked, this, &xWndMain::ShowAbout);
@@ -144,6 +146,9 @@ void xWndMain::LoadSettings() {
 	m_colorIme = QColor::fromString(m_reg.value("ime/Background", "#000080").toString());
 	if (!m_colorIme.isValid())
 		m_colorIme = QColor(0, 0, 128);
+	m_colorImeEnglish = QColor::fromString(m_reg.value("ime/BackgroundEnglish", "#606060").toString());
+	if (!m_colorImeEnglish.isValid())
+		m_colorImeEnglish = QColor(96, 96, 96);
 	ui.spinImeOpacity->setValue(m_reg.value("ime/Opacity", 80).toInt());
 	ui.spinImeInterval->setValue(m_reg.value("ime/Interval", 100).toInt());
 	ui.spinImeX->setValue(m_reg.value("ime/OffsetX", 0).toInt());
@@ -167,6 +172,7 @@ void xWndMain::SaveSettings() {
 	m_reg.setValue("ime/Enabled", ui.chkImeIndicator->isChecked());
 	m_reg.setValue("ime/ShowEnglish", ui.chkImeShowEnglish->isChecked());
 	m_reg.setValue("ime/Background", m_colorIme.name());
+	m_reg.setValue("ime/BackgroundEnglish", m_colorImeEnglish.name());
 	m_reg.setValue("ime/Opacity", ui.spinImeOpacity->value());
 	m_reg.setValue("ime/Interval", ui.spinImeInterval->value());
 	m_reg.setValue("ime/OffsetX", ui.spinImeX->value());
@@ -177,9 +183,14 @@ void xWndMain::SaveSettings() {
 }
 
 void xWndMain::ApplyImeIndicator() {
-	ui.btnImeColor->setText(m_colorIme.name());
-	ui.btnImeColor->setStyleSheet(QString("background-color: %1; color: %2;").arg(m_colorIme.name(), m_colorIme.lightness() < 128 ? "white" : "black"));
-	m_ime.SetBackground(m_colorIme);
+	auto showColor = [](QPushButton* btn, QColor const& color) {
+		btn->setText(color.name());
+		btn->setStyleSheet(QString("background-color: %1; color: %2;").arg(color.name(), color.lightness() < 128 ? "white" : "black"));
+	};
+	showColor(ui.btnImeColor, m_colorIme);
+	showColor(ui.btnImeColorEnglish, m_colorImeEnglish);
+	ui.btnImeColorEnglish->setEnabled(ui.chkImeShowEnglish->isChecked());
+	m_ime.SetBackground(m_colorIme, m_colorImeEnglish);
 	m_ime.SetOpacity(ui.spinImeOpacity->value() / 100.0);
 	m_ime.SetInterval(ui.spinImeInterval->value());
 	m_ime.SetShowEnglish(ui.chkImeShowEnglish->isChecked());

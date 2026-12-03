@@ -20,7 +20,7 @@ Keyboard utility living in the system tray (successor of KeyVolume, rewritten wi
 	- Option to show only in Korean mode (hide 'A')
 	- Option to hide while typing, for the given time (100 ~ 10,000 ms) after the last key
 	- Shown only in editable text (read-only / disabled controls and non-editable web content are excluded)
-	- Settings : background color, opacity (5 ~ 100 %), size (4 ~ 32 px), offset X / Y from caret (px), polling interval (10 ~ 10,000 ms)
+	- Settings : background color (Korean / English each), opacity (5 ~ 100 %), size (4 ~ 32 px), offset X / Y from caret (px), polling interval (10 ~ 10,000 ms)
 	- Caret detection : Win32 caret -> MSAA (OBJID_CARET) -> UI Automation (TextPattern2 caret range / TextPattern selection)
 	- Diagnostic trace is written to OutputDebugString with '[ImeIndicator]' prefix (view with DebugView)
 

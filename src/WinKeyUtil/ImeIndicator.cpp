@@ -416,8 +416,9 @@ void xImeIndicator::SetEnabled(bool bOn) {
 	}
 }
 
-void xImeIndicator::SetBackground(QColor const& color) {
-	m_background = color;
+void xImeIndicator::SetBackground(QColor const& korean, QColor const& english) {
+	m_backgroundKorean = korean;
+	m_backgroundEnglish = english;
 	update();
 }
 
@@ -507,7 +508,8 @@ void xImeIndicator::paintEvent(QPaintEvent*) {
 	QPainter painter(this);
 	painter.setRenderHint(QPainter::Antialiasing);
 	painter.setPen(Qt::NoPen);
-	painter.setBrush(m_background);
+	auto const& background = *m_bKorean ? m_backgroundKorean : m_backgroundEnglish;
+	painter.setBrush(background);
 	auto radius = std::min(3.0, height() / 4.0);
 	painter.drawRoundedRect(rect(), radius, radius);
 	if (height() < 8)	// too small for text : color box only
@@ -517,7 +519,7 @@ void xImeIndicator::paintEvent(QPaintEvent*) {
 	font.setPixelSize(height() * 3 / 4);
 	font.setBold(true);
 	painter.setFont(font);
-	painter.setPen(Qt::white);
+	painter.setPen(background.lightness() < 128 ? Qt::white : Qt::black);	// readable on light background
 	painter.drawText(rect(), Qt::AlignCenter, *m_bKorean ? QStringLiteral(u"ㅎ") : QStringLiteral(u"A"));
 }
 
