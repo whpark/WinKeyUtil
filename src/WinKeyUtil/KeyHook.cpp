@@ -24,6 +24,14 @@ namespace keyhook {
 				and !IsDown(VK_LWIN) and !IsDown(VK_RWIN) and !IsDown(VK_APPS);
 		}
 
+		// keys that produce or edit text
+		bool IsTypingKey(DWORD vk) {
+			return (vk >= '0' and vk <= '9') or (vk >= 'A' and vk <= 'Z')
+				or (vk >= VK_NUMPAD0 and vk <= VK_DIVIDE)
+				or (vk >= VK_OEM_1 and vk <= VK_OEM_3) or (vk >= VK_OEM_4 and vk <= VK_OEM_8) or vk == VK_OEM_102
+				or vk == VK_SPACE or vk == VK_RETURN or vk == VK_BACK or vk == VK_DELETE or vk == VK_PACKET;
+		}
+
 		void MouseJump(int iMonitor) {
 			struct sParam { int iTarget; int iCur{}; } param{iMonitor};
 			EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR, HDC, LPRECT pRect, LPARAM lParam) -> BOOL {
@@ -105,6 +113,8 @@ namespace keyhook {
 
 			if (wParam == WM_KEYDOWN) {
 				Notify(eEvent::KeyTouched);
+				if (IsTypingKey(kb.vkCode) and !IsDown(VK_CONTROL) and !IsDown(VK_MENU) and !IsDown(VK_LWIN) and !IsDown(VK_RWIN))
+					Notify(eEvent::Typing);
 
 				if (g_options.bVolumeKey and (kb.vkCode == VK_UP or kb.vkCode == VK_DOWN) and IsRightCombo(false)) {
 					Notify(kb.vkCode == VK_UP ? eEvent::VolumeUp : eEvent::VolumeDown);

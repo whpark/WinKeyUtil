@@ -62,6 +62,8 @@ xWndMain::xWndMain(QWidget* parent) : QMainWindow(parent) {
 	connect(ui.spinImeX, &QSpinBox::valueChanged, this, applyIme);
 	connect(ui.spinImeY, &QSpinBox::valueChanged, this, applyIme);
 	connect(ui.spinImeSize, &QSpinBox::valueChanged, this, applyIme);
+	connect(ui.chkImeHideTyping, &QCheckBox::toggled, this, applyIme);
+	connect(ui.spinImeHideTyping, &QSpinBox::valueChanged, this, applyIme);
 	connect(ui.btnImeColor, &QPushButton::clicked, this, [this, applyIme] {
 		auto color = QColorDialog::getColor(m_colorIme, this, "IME Indicator Background");
 		if (!color.isValid())
@@ -136,7 +138,7 @@ void xWndMain::LoadSettings() {
 	m_timerGenerator.setInterval(ui.spinInterval->value() * 1000);
 
 	QSignalBlocker b7(ui.chkImeIndicator), b8(ui.spinImeOpacity), b9(ui.spinImeInterval), b10(ui.spinImeX), b11(ui.spinImeY);
-	QSignalBlocker b12(ui.chkImeShowEnglish), b13(ui.spinImeSize);
+	QSignalBlocker b12(ui.chkImeShowEnglish), b13(ui.spinImeSize), b14(ui.chkImeHideTyping), b15(ui.spinImeHideTyping);
 	ui.chkImeIndicator->setChecked(m_reg.value("ime/Enabled", true).toBool());
 	ui.chkImeShowEnglish->setChecked(m_reg.value("ime/ShowEnglish", true).toBool());
 	m_colorIme = QColor::fromString(m_reg.value("ime/Background", "#000080").toString());
@@ -147,6 +149,8 @@ void xWndMain::LoadSettings() {
 	ui.spinImeX->setValue(m_reg.value("ime/OffsetX", 0).toInt());
 	ui.spinImeY->setValue(m_reg.value("ime/OffsetY", 2).toInt());
 	ui.spinImeSize->setValue(m_reg.value("ime/Size", 20).toInt());
+	ui.chkImeHideTyping->setChecked(m_reg.value("ime/HideOnTyping", false).toBool());
+	ui.spinImeHideTyping->setValue(m_reg.value("ime/HideOnTypingMs", 1000).toInt());
 }
 
 void xWndMain::SaveSettings() {
@@ -168,6 +172,8 @@ void xWndMain::SaveSettings() {
 	m_reg.setValue("ime/OffsetX", ui.spinImeX->value());
 	m_reg.setValue("ime/OffsetY", ui.spinImeY->value());
 	m_reg.setValue("ime/Size", ui.spinImeSize->value());
+	m_reg.setValue("ime/HideOnTyping", ui.chkImeHideTyping->isChecked());
+	m_reg.setValue("ime/HideOnTypingMs", ui.spinImeHideTyping->value());
 }
 
 void xWndMain::ApplyImeIndicator() {
@@ -179,6 +185,8 @@ void xWndMain::ApplyImeIndicator() {
 	m_ime.SetShowEnglish(ui.chkImeShowEnglish->isChecked());
 	m_ime.SetOffset({ ui.spinImeX->value(), ui.spinImeY->value() });
 	m_ime.SetBoxSize(ui.spinImeSize->value());
+	m_ime.SetHideOnTyping(ui.chkImeHideTyping->isChecked(), ui.spinImeHideTyping->value());
+	ui.spinImeHideTyping->setEnabled(ui.chkImeHideTyping->isChecked());
 	m_ime.SetEnabled(ui.chkImeIndicator->isChecked());
 }
 
@@ -201,6 +209,9 @@ void xWndMain::OnHookEvent(keyhook::eEvent e) {
 		break;
 	case eEvent::WakeOnLan:
 		QMetaObject::invokeMethod(this, [this] { WakeOnLan(); }, Qt::QueuedConnection);
+		break;
+	case eEvent::Typing:
+		QMetaObject::invokeMethod(this, [this] { m_ime.OnTyping(); }, Qt::QueuedConnection);
 		break;
 	}
 }

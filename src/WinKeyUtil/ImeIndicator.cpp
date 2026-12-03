@@ -65,6 +65,13 @@ namespace {
 		Trace(L"  MSAA : accLocation hr={:#x} x={} y={} w={} h={}", (unsigned)hr, x, y, w, h);
 		if (FAILED(hr) or (x == 0 and y == 0 and w == 0 and h == 0))
 			return {};
+		// hidden caret (Chromium keeps reporting the last caret position of non-editable content)
+		VARIANT state{};
+		if (SUCCEEDED(acc->get_accState(self, &state)) and state.vt == VT_I4) {
+			Trace(L"  MSAA : accState={:#x}", (unsigned)state.lVal);
+			if (state.lVal & (STATE_SYSTEM_INVISIBLE | STATE_SYSTEM_UNAVAILABLE))
+				return {};
+		}
 		return RECT{ x, y, x + w, y + h };
 	}
 
@@ -81,34 +88,33 @@ namespace {
 		return false;
 	}
 
-	// UI Automation focused element
-	ComPtr<IUIAutomationElement> GetFocusByUIA() {
+	IUIAutomation* GetUIA() {
 		// per worker thread : released before CoUninitialize
 		thread_local ComPtr<IUIAutomation> s_uia = [] {
 			ComPtr<IUIAutomation> uia;
 			CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&uia));
 			return uia;
 		}();
-		if (!s_uia) {
+		return s_uia.Get();
+	}
+
+	// UI Automation focused element
+	ComPtr<IUIAutomationElement> GetFocusByUIA() {
+		auto* uia = GetUIA();
+		if (!uia) {
 			Trace(L"  UIA : no IUIAutomation");
 			return {};
 		}
 		ComPtr<IUIAutomationElement> focus;
-		if (HRESULT hr = s_uia->GetFocusedElement(&focus); FAILED(hr) or !focus) {
+		if (HRESULT hr = uia->GetFocusedElement(&focus); FAILED(hr) or !focus) {
 			Trace(L"  UIA : GetFocusedElement hr={:#x}", (unsigned)hr);
 			return {};
 		}
 		return focus;
 	}
 
-	// UI Automation : focused element is disabled / read-only. unknown -> false (editable)
-	bool IsReadOnlyByUIA(IUIAutomationElement* focus) {
-		if (!focus)
-			return false;
-		if (BOOL bEnabled{TRUE}; SUCCEEDED(focus->get_CurrentIsEnabled(&bEnabled)) and !bEnabled) {
-			Trace(L"  UIA : disabled");
-			return true;
-		}
+	// UI Automation : read-only state of the focused element. nullopt : no information
+	std::optional<bool> GetReadOnlyByUIA(IUIAutomationElement* focus) {
 		// ValuePattern (edit box, web document ...)
 		if (ComPtr<IUIAutomationValuePattern> value;
 			SUCCEEDED(focus->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) and value)
@@ -139,13 +145,77 @@ namespace {
 			VARIANT v{};
 			VariantInit(&v);
 			if (SUCCEEDED(range->GetAttributeValue(UIA_IsReadOnlyAttributeId, &v))) {
-				bool bReadOnly = v.vt == VT_BOOL and v.boolVal != VARIANT_FALSE;	// mixed / not supported (VT_UNKNOWN) : editable
-				Trace(L"  UIA : IsReadOnlyAttribute vt={} -> {}", v.vt, bReadOnly);
+				Trace(L"  UIA : IsReadOnlyAttribute vt={} value={}", v.vt, v.vt == VT_BOOL ? (int)(v.boolVal != VARIANT_FALSE) : -1);
+				std::optional<bool> result;
+				if (v.vt == VT_BOOL)	// mixed / not supported (VT_UNKNOWN) : no information
+					result = v.boolVal != VARIANT_FALSE;
 				VariantClear(&v);
-				return bReadOnly;
+				return result;
 			}
 		}
-		return false;
+		return {};
+	}
+
+	// UI Automation : read-only state of the element at the caret position (and its ancestors). nullopt : no information
+	//   focus can be on another element while typing (e.g. Edge autocomplete popup item)
+	std::optional<bool> GetReadOnlyAtCaretByUIA(RECT const& rcCaret) {
+		auto* uia = GetUIA();
+		if (!uia)
+			return {};
+		ComPtr<IUIAutomationElement> elem;
+		POINT pt{ rcCaret.left, (rcCaret.top + rcCaret.bottom) / 2 };
+		if (FAILED(uia->ElementFromPoint(pt, &elem)) or !elem)
+			return {};
+		ComPtr<IUIAutomationTreeWalker> walker;
+		uia->get_RawViewWalker(&walker);
+		for (int depth = 0; elem and depth < 5; depth++) {
+			int pid{};
+			elem->get_CurrentProcessId(&pid);
+			if ((DWORD)pid == GetCurrentProcessId())	// indicator window itself
+				return {};
+			CONTROLTYPEID type{};
+			elem->get_CurrentControlType(&type);
+			Trace(L"  UIA : at caret [{}] type={}", depth, type);
+			if (BOOL bEnabled{TRUE}; SUCCEEDED(elem->get_CurrentIsEnabled(&bEnabled)) and !bEnabled)
+				return true;
+			if (auto readOnly = GetReadOnlyByUIA(elem.Get()))
+				return readOnly;
+			if (!walker)
+				break;
+			ComPtr<IUIAutomationElement> parent;
+			walker->GetParentElement(elem.Get(), &parent);
+			elem = parent;
+		}
+		return {};
+	}
+
+	// UI Automation : focused element (or element at the caret) is an editable text target
+	//   explicit read-only information (ValuePattern, text attribute) first.
+	//   without it : Chromium (Edge, Chrome, Electron) reports caret/selection in non-editable content -> not editable,
+	//                others -> editable only for text-like control types
+	bool IsEditableByUIA(IUIAutomationElement* focus, RECT const& rcCaret) {
+		if (!focus)
+			return true;	// no information : keep showing
+		if (BOOL bEnabled{TRUE}; SUCCEEDED(focus->get_CurrentIsEnabled(&bEnabled)) and !bEnabled) {
+			Trace(L"  UIA : disabled");
+			return false;
+		}
+		if (auto readOnly = GetReadOnlyByUIA(focus))
+			return !*readOnly;
+		if (auto readOnly = GetReadOnlyAtCaretByUIA(rcCaret))
+			return !*readOnly;
+
+		CONTROLTYPEID type{};
+		focus->get_CurrentControlType(&type);
+		BSTR fw{};
+		focus->get_CurrentFrameworkId(&fw);
+		bool bChromium = fw and _wcsicmp(fw, L"Chrome") == 0;
+		SysFreeString(fw);
+		bool bTextLike = type == UIA_EditControlTypeId or type == UIA_DocumentControlTypeId or type == UIA_ComboBoxControlTypeId
+			or type == UIA_CustomControlTypeId or type == UIA_PaneControlTypeId or type == UIA_GroupControlTypeId;
+		bool bEditable = !bChromium and bTextLike;
+		Trace(L"  UIA : no read-only info. type={} chromium={} -> {}", type, bChromium, bEditable ? L"editable" : L"not editable");
+		return bEditable;
 	}
 
 	// UI Automation caret (Chromium, Electron, UWP, WPF ...)
@@ -307,8 +377,8 @@ namespace {
 				state.rcCaret = *rc;
 				Trace(L"  -> UIA caret {}", ToStr(state.rcCaret));
 			}
-			if (IsReadOnlyByUIA(focus.Get())) {
-				Trace(L"  -> read-only (UIA)");
+			if (!IsEditableByUIA(focus.Get(), state.rcCaret)) {
+				Trace(L"  -> not editable (UIA)");
 				return {};
 			}
 		}
@@ -317,16 +387,18 @@ namespace {
 		auto langID = LOWORD((UINT_PTR)GetKeyboardLayout(tid));
 		if (PRIMARYLANGID(langID) == LANG_KOREAN) {
 			HWND hwndIME = ImmGetDefaultIMEWnd(hwndFocus);
-			DWORD_PTR mode{};
-			LRESULT ok{};
+			DWORD_PTR mode{}, open{};
+			LRESULT ok{}, okOpen{};
 			if (hwndIME) {
 				constexpr WPARAM IMC_GETCONVERSIONMODE = 0x0001;
+				constexpr WPARAM IMC_GETOPENSTATUS = 0x0005;
 				ok = SendMessageTimeoutW(hwndIME, WM_IME_CONTROL, IMC_GETCONVERSIONMODE, 0, SMTO_ABORTIFHUNG, 50, &mode);
+				okOpen = SendMessageTimeoutW(hwndIME, WM_IME_CONTROL, IMC_GETOPENSTATUS, 0, SMTO_ABORTIFHUNG, 50, &open);	// diagnostics only
 				if (ok)
 					state.bKorean = (mode & IME_CMODE_NATIVE) != 0;
 			}
-			Trace(L"  IME lang={:#06x} imeWnd={} ok={} mode={:#x} -> {}", langID, WndStr(hwndIME), ok != 0, (unsigned)mode,
-				state.bKorean ? L"Korean" : L"English");
+			Trace(L"  IME lang={:#06x} imeWnd={} conv(ok={})={:#x} open(ok={})={} -> {}", langID, WndStr(hwndIME),
+				ok != 0, (unsigned)mode, okOpen != 0, (unsigned)open, state.bKorean ? L"Korean" : L"English");
 		}
 		else
 			Trace(L"  IME lang={:#06x} (not Korean)", langID);
@@ -386,6 +458,19 @@ void xImeIndicator::SetBoxSize(int px) {
 	m_size = std::clamp(px, 4, 32);
 }
 
+void xImeIndicator::SetHideOnTyping(bool bOn, int ms) {
+	m_bHideOnTyping = bOn;
+	m_msHideOnTyping = std::clamp(ms, 100, 10'000);
+}
+
+void xImeIndicator::OnTyping() {
+	if (!m_bHideOnTyping or !m_timer.isActive())
+		return;
+	m_typing.start();
+	if (isVisible())
+		hide();
+}
+
 void xImeIndicator::OnTimer() {
 	// skip if previous query is still running (target app not responding ...)
 	if (m_bBusy.exchange(true))
@@ -408,6 +493,11 @@ void xImeIndicator::OnTimer() {
 void xImeIndicator::OnCaretState(std::optional<sCaretState> const& state) {
 	if (!m_timer.isActive())	// disabled while querying
 		return;
+	if (m_bHideOnTyping and m_typing.isValid() and m_typing.elapsed() < m_msHideOnTyping) {	// typing : keep hidden
+		if (isVisible())
+			hide();
+		return;
+	}
 	if (!state or (!state->bKorean and !m_bShowEnglish)) {
 		if (isVisible())
 			hide();

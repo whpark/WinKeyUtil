@@ -19,7 +19,8 @@ namespace keyhook {
 	};
 	inline sOptions g_options;
 
-	enum class eEvent { VolumeUp, VolumeDown, GeneratorOn, GeneratorOff, WakeOnLan, KeyTouched };
+	// KeyTouched : any key down. Typing : character / editing key down without Ctrl, Alt, Win (not Han/Eng, modifiers, navigation)
+	enum class eEvent { VolumeUp, VolumeDown, GeneratorOn, GeneratorOff, WakeOnLan, KeyTouched, Typing };
 
 	// handler is called from the hook (main thread). It must return quickly - queue heavy work.
 	bool Install(std::function<void(eEvent)> handler);
